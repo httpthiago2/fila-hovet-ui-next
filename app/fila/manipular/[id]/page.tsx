@@ -4,10 +4,8 @@ import { Button } from "@/components/ui/button";
 import { FilaService } from "@/service/filaService";
 import { MedicalRecordService } from "@/service/medicalRecordService";
 import { useEffect, useState } from "react";
-import MedicalRecordTable from "../../visualizar/[id]/_recordTable";
-import SockJS from "sockjs-client";
-import { Stomp } from "@stomp/stompjs";
 import SenhaComponent from "../../monitorar/senha";
+import MedicalRecordTable from "../../visualizar/[id]/_recordTable";
 
 
 type FilaProps = {
@@ -38,7 +36,6 @@ type VisualizarFilaProps = {
     proximasSenhas: SenhaProps[]
 }
 
-
 export default function ManipularFilaPage({
     params
 }: {
@@ -57,33 +54,29 @@ export default function ManipularFilaPage({
 
     const senhaService = new MedicalRecordService();
     const filaService = new FilaService();
+    let filaTimeout: NodeJS.Timeout;
     
+    const pollingFila = async () => {
+        await atualizarFila();
+        filaTimeout = setTimeout(() => pollingFila(), 1000);
+    }
 
-    const chamarProximo = () => {
-        filaService.chamarProximo(params.id);
+    const chamarProximo = async () => {
+        const filaAlterada = (await filaService.chamarProximo(params.id)).data;
+        setFila(filaAlterada);
+    }
 
+    const atualizarFila = async () => {
+        const filaAtualizada = (await filaService.visualizarFila(params.id)).data;
+        setFila(filaAtualizada);
     }
 
     useEffect(() => {
-            filaService.visualizarFila(params.id).then(retorno => {
-                console.log(retorno);
-                setFila(retorno.data as any);
-            }).catch(erro => {
-                console.log(erro);
-            });
-    
+            pollingFila();
+            return () => {
+                clearTimeout(filaTimeout);
+            }
         }, []);
-    
-        const socket = new SockJS('http://localhost:8080/ws');
-        const stompClient = Stomp.over(socket);
-    
-        stompClient.connect({}, (frame: any) => {
-            console.log('Connected: ' + frame);
-    
-            stompClient.subscribe(`/topic/fila/${params.id}`, (message) => {
-                setFila(JSON.parse(message.body));
-            });
-        });
 
 
     return (

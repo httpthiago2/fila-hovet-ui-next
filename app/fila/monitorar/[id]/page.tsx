@@ -56,39 +56,29 @@ function FilaMonitoramentoPage({
         'Nov',
         'Dez'
     ]
-
     const getDataFormatada = () => {
         return `${dataAtual.getDate()} de ${mesesPorExtenso[dataAtual.getMonth()]}`
+    }
+    
+    let filaTimeout: NodeJS.Timeout;
+    const pollingFila = async () => {
+        await atualizarFila();
+        filaTimeout = setTimeout(() => pollingFila(), 1000);
+    }
+
+    const atualizarFila = async () => {
+        const filaAtualizada = (await filaService.visualizarFila(params.id)).data;
+        setFila(filaAtualizada);
     }
 
 
     useEffect(() => {
-
-        const socket = new SockJS('http://localhost:8080/ws');
-        const stompClient = Stomp.over(socket);
-    
-        stompClient.connect({}, (frame: any) => {
-            console.log('Connected: ' + frame);
-    
-            stompClient.subscribe(`/topic/fila/${params.id}`, (message) => {
-                setFila(JSON.parse(message.body));
-            });
-        });
-
-        filaService.visualizarFila(params.id).then(retorno => {
-            console.log(retorno);
-            setFila(retorno.data as any);
-        }).catch(erro => {
-            console.log(erro);
-        });
+        pollingFila();
 
         return () => {
-            if (stompClient && stompClient.connected) {
-                stompClient.disconnect(() => {
-                    console.log('Disconnected from WebSocket');
-                });
-            }
-        };
+            clearTimeout(filaTimeout);
+        }
+        
 
     }, [params.id]);
 
